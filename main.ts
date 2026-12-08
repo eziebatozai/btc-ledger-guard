@@ -109,11 +109,15 @@ export function createBot(p: Params = DEFAULT) {
     if (c === null || typeof c !== 'object') return HOLD;
     const { asset, t, open, close } = c;
     if (typeof asset !== 'string' || typeof t !== 'number' || typeof open !== 'string' || typeof close !== 'string') return HOLD;
-    if (!/^[0-9]{1,30}$/.test(open) || !/^[0-9]{1,30}$/.test(close) || open === '0' || close === '0') return HOLD;
-    if (t0 < 0) t0 = t;
-    const step = Math.round((t - t0) / STEP_MS);
+    if (!/^[0-9]{1,30}$/.test(open) || !/^[0-9]{1,30}$/.test(close)) return HOLD;
     const o = BigInt(open);
     const k = BigInt(close);
+    if (o <= 0n || k <= 0n) return HOLD;
+    if (t0 < 0) t0 = t;
+    const step = Math.round((t - t0) / STEP_MS);
+    for (const b of assets.values()) {
+      if (b.pend && t > b.pend.t + STEP_MS) b.pend = null;
+    }
 
     let a = assets.get(asset);
     if (!a) {
@@ -168,11 +172,11 @@ export function createBot(p: Params = DEFAULT) {
 
     // The bar: at least one filled trade. If none by near the end, a 20% round trip on the calmest asset.
     const qa = qualifyAsset === null ? null : assets.get(qualifyAsset)!;
-    if (trades === 0 && step >= STEPS - 16 && step < STEPS - 3 && openCount() === 0 && (qa === null || (qa.qty === 0n && !qa.pend))) {
+    if (trades === 0 && step >= STEPS - 16 && step < STEPS - 1 && openCount() === 0 && (qa === null || (qa.qty === 0n && !qa.pend))) {
       const myVol = vol(a);
       let calmest = true;
       for (const [name, b] of assets) if (name !== asset && b.lastT >= t - STEP_MS && vol(b) > 0 && vol(b) < myVol) calmest = false;
-      if (calmest && myVol > 0) {
+      if ((calmest && myVol > 0) || step >= STEPS - 6) {
         qualifyAsset = asset;
         return buy(a, t, 20);
       }
